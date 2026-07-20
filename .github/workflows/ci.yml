@@ -1,0 +1,53 @@
+name: Cat Translator CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libsndfile1
+
+      - name: Install Python dependencies
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install ruff pytest
+
+      - name: Lint with Ruff
+        run: |
+          ruff check src/ app/ --select=E,F,W --ignore=E501
+
+      - name: Verify imports
+        run: |
+          python -c "from src.preprocessing import LABEL_NAMES; from src.model import build_model; print('All imports OK')"
+
+      - name: Smoke test — model loads
+        run: |
+          python -c "
+          import torch
+          from src.model import build_model
+          model = build_model(num_classes=3)
+          dummy = torch.randn(1, 1, 128, 47)
+          out = model(dummy)
+          assert out.shape == (1, 3), f'Expected (1,3), got {out.shape}'
+          print('Model smoke test passed')
+          "
